@@ -57,6 +57,39 @@ Part B: a 300-word task with `max_tokens=100`. Data: `results/exp2a_needle_*.csv
 | ~7.5k tokens | ✅ 3/3 found | ✅ 3/3 found |
 | ~30k tokens | ✅ 1/1 found; 2 runs failed with 503 (provider overloaded) | ⛔ 413: free tier allows 8,000 tokens per minute; request was 29,191 tokens |
 
+## Finding 3: Most "wrong answers" were retrieval or grading problems, not the model
+**Setup:** A golden set of 12 questions over a 40-chunk handbook: 8 with matching wording, 2 using
+synonyms ("vacation days" vs "annual leave"), and 2 trap questions whose answer is not in the handbook.
+Simple keyword retriever (top-3 chunks), 3 runs per question, retrieval scored separately from the answer.
+Method inspired by a practitioner's advice: rerun a fixed question set and track pass rates, not single runs.
+Data: `results/exp3_golden_*.csv`
+
+| | Gemini 3.5 Flash | gpt-oss-120b |
+|---|---|---|
+| Retrieval recall@3 | 8/10 | 8/10 |
+| Pass rate | 17/23 (13 runs lost to 429 quota errors) | 30/36 |
+| Failures caused by the model | 0 | 0 |
+| Failures caused by retrieval | 6 | 6 |
+| Trap questions answered NOT_FOUND | not tested (quota) | 6/6 |
+
+**What I learned**
+- **Keyword retrieval misses synonyms.** Both misses were the questions phrased differently from the handbook.
+  This is why production RAG uses embeddings and re-ranking.
+- **A retrieval miss can turn into a confident wrong answer.** For "Who has to approve expensive travel?",
+  Gemini replied NOT_FOUND, while gpt-oss answered "Managers": plausible, but taken from an unrelated
+  filler sentence it was given. The model didn't invent facts; it trusted the wrong evidence.
+- **My grader produced a false alarm.** gpt-oss answered "Facilities desk on floor 2" correctly, but the
+  check failed because the answer contained an invisible non-breaking space. After normalising the text
+  (Unicode NFKC, whitespace, dashes) and re-scoring the saved answers, with no new API calls, all 3 runs passed.
+  **Lesson: validate the eval itself, not just the model.**
+- **No flaky questions:** with grounded, factual questions, all 3 runs gave the same outcome. In Experiment 1,
+  variation appeared on an open, creative task instead.
+- **Errors are kept separate from failures:** 13 Gemini runs hit the free-tier quota (429) and were excluded
+  from the pass rate instead of being counted as wrong answers.
+
+**Limits:** Small golden set, a simple string-matching grader, and Gemini's trap questions untested.
+Next steps: embedding-based retrieval, LLM-as-judge grading, and completing the Gemini run.
+
 **What I learned**
 - Whenever a model received the full document, it found the fact, at every position.
   No "lost in the middle" effect up to ~30k tokens.
@@ -126,4 +159,5 @@ app.py                   # Streamlit dashboard
 results/                 # Raw CSV results (the evidence behind every finding)
 ```
 
+*Built by Manoj Shravanagere Eranna · [GitHub](https://github.com/01manu) · [LinkedIn](https://linkedin.com/in/manoj-se)*
 *Built by Manoj Shravanagere Eranna · [GitHub](https://github.com/01manu) · [LinkedIn](https://linkedin.com/in/manoj-se)*
